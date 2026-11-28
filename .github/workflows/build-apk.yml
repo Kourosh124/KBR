@@ -27,6 +27,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm install
+      - name: Validate native folder bridge JavaScript
+        run: node --check www/rechnung-folder-bridge.js
       - run: npm run build
       - run: npx cap add android
       - run: node scripts/install-android-native.mjs
