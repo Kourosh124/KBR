@@ -47,131 +47,84 @@ jobs:
 
           INDEX_FILE=$(find . -maxdepth 2 -name "index.html" | head -n 1)
           if [ -n "$INDEX_FILE" ]; then
-            cat << "POLYEOF" > polyfill.txt
-          <script>
-          (function(){
-            if(!window.showDirectoryPicker && window.AndroidFS){
-              window._fsCb={}; window._fsId=1;
-              window._callFS=function(m){var a=Array.prototype.slice.call(arguments,1);return new Promise(function(res,rej){var id=window._fsId++;window._fsCb[id]={res:res,rej:rej};window.AndroidFS[m].apply(window.AndroidFS,[id].concat(a));});};
-              window._onAndroidFSResult=function(id,ok,d){var c=window._fsCb[id];if(!c)return;delete window._fsCb[id];ok?c.res(d):c.rej(new DOMException(d||"Aborted","AbortError"));};
-              function FHandle(n){this.kind="file";this.name=n;}
-              FHandle.prototype.getFile=async function(){var b=atob(await window._callFS("readFile",this.name));var u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new File([u],this.name);};
-              FHandle.prototype.createWritable=async function(){
-                var ch=[],fn=this.name;
-                return{
-                  write:async function(d){
-                    if(d instanceof Blob)ch.push(new Uint8Array(await d.arrayBuffer()));
-                    else if(d instanceof ArrayBuffer)ch.push(new Uint8Array(d));
-                    else if(ArrayBuffer.isView(d))ch.push(new Uint8Array(d.buffer,d.byteOffset,d.byteLength));
-                    else if(d&&typeof d==="object"&&d.data!==undefined)ch.push(d.data instanceof Blob?new Uint8Array(await d.data.arrayBuffer()):new TextEncoder().encode(String(d.data)));
-                    else ch.push(new TextEncoder().encode(String(d)));
-                  },
-                  close:async function(){
-                    var r=new FileReader();
-                    var b64=await new Promise(function(res){r.onloadend=function(){var s=r.result||"";var i=s.indexOf(",");res(i!==-1?s.slice(i+1):s);};r.readAsDataURL(new Blob(ch));});
-                    await window._callFS("writeFile",fn,b64);
-                  }
-                };
-              };
-              function DHandle(n){this.kind="directory";this.name=n||"Folder";}
-              DHandle.prototype.queryPermission=async function(){return "granted";};
-              DHandle.prototype.requestPermission=async function(){return "granted";};
-              DHandle.prototype.getFileHandle=async function(n,o){o=o||{};if(!o.create&&!(await window._callFS("fileExists",n)))throw new DOMException("Not found","NotFoundError");return new FHandle(n);};
-              DHandle.prototype.getDirectoryHandle=async function(n){return new DHandle(n);};
-              DHandle.prototype.removeEntry=async function(n){await window._callFS("deleteFile",n);};
-              DHandle.prototype.values=async function*(){var list=JSON.parse((await window._callFS("listFiles"))||"[]");for(var i=0;i<list.length;i++)yield new FHandle(list[i]);};
-              DHandle.prototype.entries=async function*(){for await(var h of this.values())yield[h.name,h];};
-              DHandle.prototype[Symbol.asyncIterator]=function(){return this.entries();};
-              window.showDirectoryPicker=async function(){return new DHandle(await window._callFS("pickDirectory"));};
-            }
-          })();
-          </script>
-          POLYEOF
+            echo '<script>(function(){if(!window.showDirectoryPicker&&window.AndroidFS){window._fsCb={};window._fsId=1;window._callFS=function(m){var a=Array.prototype.slice.call(arguments,1);return new Promise(function(res,rej){var id=window._fsId++;window._fsCb[id]={res:res,rej:rej};window.AndroidFS[m].apply(window.AndroidFS,[id].concat(a));});};window._onAndroidFSResult=function(id,ok,d){var c=window._fsCb[id];if(!c)return;delete window._fsCb[id];ok?c.res(d):c.rej(new DOMException(d||"Aborted","AbortError"));};function FHandle(n){this.kind="file";this.name=n;}FHandle.prototype.getFile=async function(){var b=atob(await window._callFS("readFile",this.name));var u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new File([u],this.name);};FHandle.prototype.createWritable=async function(){var ch=[],fn=this.name;return{write:async function(d){if(d instanceof Blob)ch.push(new Uint8Array(await d.arrayBuffer()));else if(d instanceof ArrayBuffer)ch.push(new Uint8Array(d));else if(ArrayBuffer.isView(d))ch.push(new Uint8Array(d.buffer,d.byteOffset,d.byteLength));else if(d&&typeof d==="object"&&d.data!==undefined)ch.push(d.data instanceof Blob?new Uint8Array(await d.data.arrayBuffer()):new TextEncoder().encode(String(d.data)));else ch.push(new TextEncoder().encode(String(d)));},close:async function(){var r=new FileReader();var b64=await new Promise(function(res){r.onloadend=function(){var s=r.result||"";var i=s.indexOf(",");res(i!==-1?s.slice(i+1):s);};r.readAsDataURL(new Blob(ch));});await window._callFS("writeFile",fn,b64);}};};function DHandle(n){this.kind="directory";this.name=n||"Folder";}DHandle.prototype.queryPermission=async function(){return"granted";};DHandle.prototype.requestPermission=async function(){return"granted";};DHandle.prototype.getFileHandle=async function(n,o){o=o||{};if(!o.create&&!(await window._callFS("fileExists",n)))throw new DOMException("Not found","NotFoundError");return new FHandle(n);};DHandle.prototype.getDirectoryHandle=async function(n){return new DHandle(n);};DHandle.prototype.removeEntry=async function(n){await window._callFS("deleteFile",n);};DHandle.prototype.values=async function*(){var list=JSON.parse((await window._callFS("listFiles"))||"[]");for(var i=0;i<list.length;i++)yield new FHandle(list[i]);};DHandle.prototype.entries=async function*(){for await(var h of this.values())yield[h.name,h];};DHandle.prototype[Symbol.asyncIterator]=function(){return this.entries();};window.showDirectoryPicker=async function(){return new DHandle(await window._callFS("pickDirectory"));};}})();</script>' > polyfill.txt
             sed -i '/<head>/r polyfill.txt' "$INDEX_FILE"
           fi
 
           MAIN_ACTIVITY=$(find android/app/src/main/java -name "MainActivity.java")
-          cat << "JAVAEOF" > "$MAIN_ACTIVITY"
-          package com.kbr.app;
-          import android.app.Activity;
-          import android.content.Intent;
-          import android.database.Cursor;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.provider.DocumentsContract;
-          import android.util.Base64;
-          import android.webkit.DownloadListener;
-          import android.webkit.JavascriptInterface;
-          import android.webkit.URLUtil;
-          import android.webkit.ValueCallback;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebView;
-          import android.widget.Toast;
-          import com.getcapacitor.BridgeActivity;
-          import java.io.ByteArrayOutputStream;
-          import java.io.InputStream;
-          import java.io.OutputStream;
-          import org.json.JSONArray;
-
-          public class MainActivity extends BridgeActivity {
-              private ValueCallback<Uri[]> filePathCallback;
-              private byte[] pendingFileBytes;
-              private int pendingDirReqId = -1;
-              private Uri selectedTreeUri = null;
-
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  WebView webView = getBridge().getWebView();
-                  webView.getSettings().setAllowFileAccess(true);
-                  webView.getSettings().setAllowContentAccess(true);
-                  webView.addJavascriptInterface(new BlobDownloader(), "AndroidBlobDownloader");
-                  webView.addJavascriptInterface(new AndroidFSBridge(), "AndroidFS");
-
-                  webView.setWebChromeClient(new WebChromeClient() {
-                      @Override
-                      public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams p) {
-                          if (filePathCallback != null) filePathCallback.onReceiveValue(null);
-                          filePathCallback = cb;
-                          try { startActivityForResult(p.createIntent(), 1001); return true; }
-                          catch (Exception e) { filePathCallback = null; return false; }
-                      }
-                  });
-
-                  webView.setDownloadListener(new DownloadListener() {
-                      @Override
-                      public void onDownloadStart(String url, String ua, String cd, String mime, long len) {
-                          if (url.startsWith("blob:") || url.startsWith("data:")) {
-                              String fn = URLUtil.guessFileName(url, cd, mime);
-                              String js = "javascript:(function(){fetch(\"" + url + "\").then(function(r){return r.blob();}).then(function(b){var rd=new FileReader();rd.onloadend=function(){AndroidBlobDownloader.saveWithPicker(rd.result,\"" + fn + "\");};rd.readAsDataURL(b);});})()";
-                              webView.loadUrl(js);
-                          }
-                      }
-                  });
-              }
-
-              private void sendJS(int id, boolean ok, String data) {
-                  String esc = data == null ? "" : data.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
-                  String js = "window._onAndroidFSResult(" + id + "," + ok + ",\"" + esc + "\");";
-                  runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(js, null));
-              }
-
-              private Uri findChild(String fn) {
-                  if (selectedTreeUri == null) return null;
-                  Uri cUri = DocumentsContract.buildChildDocumentsUriUsingTree(selectedTreeUri, DocumentsContract.getTreeDocumentId(selectedTreeUri));
-                  try (Cursor c = getContentResolver().query(cUri, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
-                      while (c != null && c.moveToNext()) {
-                          if (fn.equals(c.getString(1))) return DocumentsContract.buildDocumentUriUsingTree(selectedTreeUri, c.getString(0));
-                      }
-                  } catch (Exception ignored) {}
-                  return null;
-              }
-
-              @Override
-              protected void onActivityResult(int req, int res, Intent data) {
-                  super.onActivityResult(req, res, data);
-                  if (req == 1001 && filePathCallback != null) {
-                      filePathCallback.onReceiveValue(res == Activity.RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);
-                      filePathCallback = null;
-                  } else if (req == 1002 && res == Activity.RESULT_OK && data != null && data.getData() != null) {
-                      try (OutputStream os = getContentResolver().openOutputStream(data.getData())) {
+          printf '%s\n' \
+            'package com.kbr.app;' \
+            'import android.app.Activity;' \
+            'import android.content.Intent;' \
+            'import android.database.Cursor;' \
+            'import android.net.Uri;' \
+            'import android.os.Bundle;' \
+            'import android.provider.DocumentsContract;' \
+            'import android.util.Base64;' \
+            'import android.webkit.DownloadListener;' \
+            'import android.webkit.JavascriptInterface;' \
+            'import android.webkit.URLUtil;' \
+            'import android.webkit.ValueCallback;' \
+            'import android.webkit.WebChromeClient;' \
+            'import android.webkit.WebView;' \
+            'import android.widget.Toast;' \
+            'import com.getcapacitor.BridgeActivity;' \
+            'import java.io.ByteArrayOutputStream;' \
+            'import java.io.InputStream;' \
+            'import java.io.OutputStream;' \
+            'import org.json.JSONArray;' \
+            'public class MainActivity extends BridgeActivity {' \
+            '    private ValueCallback<Uri[]> filePathCallback;' \
+            '    private byte[] pendingFileBytes;' \
+            '    private int pendingDirReqId = -1;' \
+            '    private Uri selectedTreeUri = null;' \
+            '    @Override public void onCreate(Bundle savedInstanceState) {' \
+            '        super.onCreate(savedInstanceState);' \
+            '        WebView webView = getBridge().getWebView();' \
+            '        webView.getSettings().setAllowFileAccess(true);' \
+            '        webView.getSettings().setAllowContentAccess(true);' \
+            '        webView.addJavascriptInterface(new BlobDownloader(), "AndroidBlobDownloader");' \
+            '        webView.addJavascriptInterface(new AndroidFSBridge(), "AndroidFS");' \
+            '        webView.setWebChromeClient(new WebChromeClient() {' \
+            '            @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams p) {' \
+            '                if (filePathCallback != null) filePathCallback.onReceiveValue(null);' \
+            '                filePathCallback = cb;' \
+            '                try { startActivityForResult(p.createIntent(), 1001); return true; }' \
+            '                catch (Exception e) { filePathCallback = null; return false; }' \
+            '            }' \
+            '        });' \
+            '        webView.setDownloadListener(new DownloadListener() {' \
+            '            @Override public void onDownloadStart(String url, String ua, String cd, String mime, long len) {' \
+            '                if (url.startsWith("blob:") || url.startsWith("data:")) {' \
+            '                    String fn = URLUtil.guessFileName(url, cd, mime);' \
+            '                    String js = "javascript:(function(){fetch(\"" + url + "\").then(function(r){return r.blob();}).then(function(b){var rd=new FileReader();rd.onloadend=function(){AndroidBlobDownloader.saveWithPicker(rd.result,\"" + fn + "\");};rd.readAsDataURL(b);});})()";' \
+            '                    webView.loadUrl(js);' \
+            '                }' \
+            '            }' \
+            '        });' \
+            '    }' \
+            '    private void sendJS(int id, boolean ok, String data) {' \
+            '        String esc = data == null ? "" : data.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");' \
+            '        String js = "window._onAndroidFSResult(" + id + "," + ok + ",\"" + esc + "\");";' \
+            '        runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(js, null));' \
+            '    }' \
+            '    private Uri findChild(String fn) {' \
+            '        if (selectedTreeUri == null) return null;' \
+            '        Uri cUri = DocumentsContract.buildChildDocumentsUriUsingTree(selectedTreeUri, DocumentsContract.getTreeDocumentId(selectedTreeUri));' \
+            '        try (Cursor c = getContentResolver().query(cUri, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {' \
+            '            while (c != null && c.moveToNext()) {' \
+            '                if (fn.equals(c.getString(1))) return DocumentsContract.buildDocumentUriUsingTree(selectedTreeUri, c.getString(0));' \
+            '            }' \
+            '        } catch (Exception ignored) {}' \
+            '        return null;' \
+            '    }' \
+            '    @Override protected void onActivityResult(int req, int res, Intent data) {' \
+            '        super.onActivityResult(req, res, data);' \
+            '        if (req == 1001 && filePathCallback != null) {' \
+            '            filePathCallback.onReceiveValue(res == Activity.RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);' \
+            '            filePathCallback = null;' \
+            '        } else if (req == 1002 && res == Activity.RESULT_OK && data != null && data.getData() != null) {' \
+            '            try (OutputStream os = getContentResolver().openOutputStream(data.getData())) {' \
+            '                if (os != null && pendingFileBytes != null) { os.write(pendingFileBytes); Toast.makeText(this, "Saved", Toast.LENGTH_LONG).show(); }' \
+            '            } catch (Exception e) { Toast.makeText(this, "Error", Toast.LENGTH_SHORT).show(); }' \
+            '        } else if (req == 1003) {' \
