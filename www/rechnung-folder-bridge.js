@@ -1,6 +1,6 @@
 (function(){'use strict';const cap=window.Capacitor;if(!cap)return;const n=(cap.Plugins&&cap.Plugins.RechnungFolder)||(cap.registerPlugin&&cap.registerPlugin('RechnungFolder'));if(!n)return;
 const err=m=>new DOMException(m||'Not found','NotFoundError'),join=(a,b)=>a?a+'/'+b:b;
-const validName=name=>{if(typeof name!=='string'||!name||name==='.'||name==='..'||/[\\/\\u0000]/.test(name))throw new TypeError('Expected a single valid path name');return name};
+const validName=name=>{if(typeof name!=='string'||!name||name==='.'||name==='..'||name.includes('/')||name.includes('\\\\')||name.includes('\\0'))throw new TypeError('Expected a single valid path name');return name};
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s)},un64=s=>Uint8Array.from(atob(s||''),c=>c.charCodeAt(0));
 const mime=f=>({pdf:'application/pdf',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',txt:'text/plain',webp:'image/webp'})[f.split('.').pop().toLowerCase()]||'application/octet-stream';
 async function call(m,a){try{return await n[m](a)}catch(e){if(e.code==='NOT_FOUND')throw err(e.message);throw e}}

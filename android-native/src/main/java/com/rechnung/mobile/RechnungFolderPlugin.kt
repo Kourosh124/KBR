@@ -104,7 +104,7 @@ class RechnungFolderPlugin : Plugin() {
             throw IllegalArgumentException("Invalid path")
         }
         return path.split('/').toMutableList().also { segments ->
-            if (segments.any { it.isEmpty() || it == ".." || it == "." || it.contains('\\u0000') }) {
+            if (segments.any { it.isEmpty() || it == ".." || it == "." || it.indexOf(0.toChar()) >= 0 }) {
                 throw IllegalArgumentException("Invalid path")
             }
         }
