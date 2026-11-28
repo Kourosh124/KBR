@@ -1,9 +1,9 @@
 {
-  "appId": "com.kbr.application",
+  "appId": "com.kbr.app",
   "appName": "KBR",
-  "webDir": "www",
-  "bundledWebRuntime": false,
+  "webDir": "KBR",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "https",
+    "hostname": "localhost"
   }
 }
