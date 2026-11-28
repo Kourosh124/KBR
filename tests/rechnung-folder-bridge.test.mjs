@@ -30,7 +30,7 @@ const native = {
 };
 const window = { Capacitor: { Plugins: { RechnungFolder: native } } };
 vm.runInNewContext(source, {
-  window, DOMException, Blob, Uint8Array, ArrayBuffer, TextEncoder,
+  window, DOMException, TypeError, Blob, Uint8Array, ArrayBuffer, TextEncoder,
   btoa: value => Buffer.from(value, 'binary').toString('base64'),
   atob: value => Buffer.from(value, 'base64').toString('binary')
 });
