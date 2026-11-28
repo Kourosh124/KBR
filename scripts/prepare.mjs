@@ -7,10 +7,11 @@ if(!h.includes('rechnung-folder-bridge.js')){
 if(!h.includes('const isNativeHandle =')){
  h=h.replace('const key = id => "mirror:" + id;',`const key = id => "mirror:" + id;
       const isNativeHandle = h => !!(h && h.__rechnungNativeFolder && typeof h._serialize === "function");
-      const restoreHandle = saved => saved && saved.__rechnungNativeFolder && window.__rechnungNativeFolderHandle ? window.__rechnungNativeFolderHandle(saved.treeId, saved.name) : saved;
+      const restoreHandle = saved => saved && (saved.__rechnungNativeFolderHandle || saved.__rechnungNativeFolder) && typeof window.__rechnungNativeFolderHandle === "function" ? window.__rechnungNativeFolderHandle(saved.treeId || saved.id, saved.name) : saved;
 `);
  h=h.replace('await idb.meta.set(key(id), h);','await idb.meta.set(key(id), isNativeHandle(h) ? h._serialize() : h);');
- h=h.replace('const h = saved;','const h = restoreHandle(saved);');
+ h=h.replace('const h = await idb.meta.get(key(id)).catch(() => null);','const h = restoreHandle(await idb.meta.get(key(id)).catch(() => null));');
+ h=h.replace('const h = await idb.meta.get(key(ptr.id)).catch(() => null);','const h = restoreHandle(await idb.meta.get(key(ptr.id)).catch(() => null));');
 }
 await writeFile(f,h);
 console.log('Rechnung HTML and native SAF bridge prepared.');
