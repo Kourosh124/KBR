@@ -1,0 +1,18 @@
+{
+  "name": "rechnung-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rechnung - Android app with persistent SAF folder access",
+  "scripts": {
+    "build": "node scripts/prepare.mjs",
+    "android:native": "node scripts/install-android-native.mjs",
+    "cap:sync": "npm run build && npm run android:native && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}
