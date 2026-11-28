@@ -97,13 +97,13 @@ jobs:
                       }
                     },
                     close: async () => {
-                      const blob = new Blob(chunks);
-                      const reader = new FileReader();
-                      const b64 = await new Promise((res) => {
-                        reader.onloadend = () => res(reader.result.split(','));
-                        reader.readAsDataURL(blob);
-                      });
-                      await window._callAndroidFS('writeFile', fileName, b64);
+                     const blob = new Blob(chunks);
+                        const reader = new FileReader();
+                        const b64 = await new Promise((res) => {
+                          reader.onloadend = () => res(reader.result.split(',')[1]);
+                          reader.readAsDataURL(blob);
+                        });
+                        await window._callAndroidFS('writeFile', fileName, b64);
                     }
                   };
                 }
