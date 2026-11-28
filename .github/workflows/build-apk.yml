@@ -29,6 +29,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm install
+      - name: Apply compatible dependency security updates
+        run: npm audit fix
+      - name: Verify dependency audit
+        run: npm audit
       - name: Run JavaScript bridge tests
         run: npm test
       - name: Validate native folder bridge JavaScript
