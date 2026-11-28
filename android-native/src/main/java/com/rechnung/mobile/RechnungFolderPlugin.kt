@@ -244,19 +244,35 @@ class RechnungFolderPlugin : Plugin() {
         JSObject().put("created", resolve(treeUri, path, true).toString())
     }
 
+    private fun deleteRecursively(treeUri: Uri, documentUri: Uri) {
+        if (context.contentResolver.getType(documentUri) == DocumentsContract.Document.MIME_TYPE_DIR) {
+            children(treeUri, documentUri).forEach { child ->
+                deleteRecursively(treeUri, child.third)
+            }
+        }
+        if (!DocumentsContract.deleteDocument(context.contentResolver, documentUri)) {
+            throw java.io.IOException("Unable to delete document")
+        }
+    }
+
     @PluginMethod
     fun deleteEntry(call: PluginCall) = run(call) { treeUri ->
         val path = call.getString("path") ?: throw IllegalArgumentException("path required")
         val documentUri = resolve(treeUri, path)
-        if (context.contentResolver.getType(documentUri) == DocumentsContract.Document.MIME_TYPE_DIR) {
-            val descendants = children(treeUri, documentUri)
-            if (descendants.isNotEmpty() && call.getBoolean("recursive", false) != true) {
-                throw IllegalStateException("Directory not empty")
-            }
-            descendants.forEach { child ->
-                DocumentsContract.deleteDocument(context.contentResolver, child.third)
+        val isDirectory =
+            context.contentResolver.getType(documentUri) == DocumentsContract.Document.MIME_TYPE_DIR
+        if (isDirectory && call.getBoolean("recursive", false) != true &&
+            children(treeUri, documentUri).isNotEmpty()
+        ) {
+            throw IllegalStateException("Directory not empty")
+        }
+        if (isDirectory && call.getBoolean("recursive", false) == true) {
+            deleteRecursively(treeUri, documentUri)
+        } else {
+            if (!DocumentsContract.deleteDocument(context.contentResolver, documentUri)) {
+                throw java.io.IOException("Unable to delete document")
             }
         }
-        JSObject().put("deleted", DocumentsContract.deleteDocument(context.contentResolver, documentUri))
+        JSObject().put("deleted", true)
     }
 }
