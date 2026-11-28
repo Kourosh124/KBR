@@ -100,7 +100,11 @@ jobs:
                       const blob = new Blob(chunks);
                       const reader = new FileReader();
                       const b64 = await new Promise((res) => {
-                        reader.onloadend = () => res(reader.result.split(',')[1]);
+                        reader.onloadend = () => {
+                          const resStr = reader.result || '';
+                          const commaIdx = resStr.indexOf(',');
+                          res(commaIdx !== -1 ? resStr.substring(commaIdx + 1) : resStr);
+                        };
                         reader.readAsDataURL(blob);
                       });
                       await window._callAndroidFS('writeFile', fileName, b64);
@@ -224,5 +228,3 @@ jobs:
 
                   webView.setDownloadListener(new DownloadListener() {
                       @Override
-                      public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
-                          if (url.startsWith("blob:") || url.startsWith("data:")) {
