@@ -217,7 +217,11 @@ class RechnungFolderPlugin : Plugin() {
     @PluginMethod
     fun writeFile(call: PluginCall) = run(call) { treeUri ->
         val path = call.getString("path") ?: throw IllegalArgumentException("path required")
+        if (path.isBlank() || path.endsWith("/")) {
+            throw IllegalArgumentException("File path required")
+        }
         val segments = parts(path)
+        if (segments.isEmpty()) throw IllegalArgumentException("File path required")
         val fileName = segments.removeAt(segments.lastIndex)
         val parentUri = resolve(treeUri, segments.joinToString("/"), true)
         val existing = children(treeUri, parentUri).firstOrNull { it.first == fileName }
@@ -242,6 +246,7 @@ class RechnungFolderPlugin : Plugin() {
     @PluginMethod
     fun createDirectory(call: PluginCall) = run(call) { treeUri ->
         val path = call.getString("path") ?: throw IllegalArgumentException("path required")
+        if (parts(path).isEmpty()) throw IllegalArgumentException("Directory path required")
         JSObject().put("created", resolve(treeUri, path, true).toString())
     }
 
@@ -259,6 +264,9 @@ class RechnungFolderPlugin : Plugin() {
     @PluginMethod
     fun deleteEntry(call: PluginCall) = run(call) { treeUri ->
         val path = call.getString("path") ?: throw IllegalArgumentException("path required")
+        if (parts(path).isEmpty()) {
+            throw IllegalArgumentException("Cannot delete the selected root folder")
+        }
         val documentUri = resolve(treeUri, path)
         val isDirectory =
             context.contentResolver.getType(documentUri) == DocumentsContract.Document.MIME_TYPE_DIR
