@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ "01", "fix/**" ]
+  pull_request:
+    branches: [ "01" ]
     paths:
       - 'www/**'
       - 'android-native/**'
