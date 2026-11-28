@@ -32,7 +32,8 @@ class RechnungFolderPlugin : Plugin() {
     }
 
     @ActivityCallback
-    private fun picked(result: ActivityResult, call: PluginCall) {
+    private fun picked(call: PluginCall, result: ActivityResult) {
+        if (call == null) return
         val data = result.data
         val folderUri = data?.data
         if (result.resultCode != android.app.Activity.RESULT_OK || folderUri == null) {
