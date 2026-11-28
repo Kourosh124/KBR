@@ -9,8 +9,10 @@ on:
       - 'www/**'
       - 'android-native/**'
       - 'scripts/**'
+      - 'tests/**'
       - 'capacitor.config.ts'
       - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/**'
 permissions:
   contents: read
@@ -27,10 +29,16 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm install
+      - name: Verify dependency audit
+        run: npm audit
+      - name: Run JavaScript bridge tests
+        run: npm test
       - name: Validate native folder bridge JavaScript
         run: node --check www/rechnung-folder-bridge.js
       - run: npm run build
       - run: npx cap add android
+      - name: Generate Android launcher icons from www/icon.png
+        run: npm run assets:android
       - run: node scripts/install-android-native.mjs
       - run: npx cap sync android
       - name: Build debug APK

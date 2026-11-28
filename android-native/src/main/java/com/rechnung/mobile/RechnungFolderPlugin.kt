@@ -98,12 +98,29 @@ class RechnungFolderPlugin : Plugin() {
         return folderUri
     }
 
-    private fun parts(path: String): MutableList<String> =
-        path.split('/').filter { it.isNotBlank() }.toMutableList().also { segments ->
-            if (segments.any { it == ".." || it == "." || it.contains('\u0000') }) {
+    private fun parts(path: String): MutableList<String> {
+        if (path.isEmpty()) return mutableListOf()
+        if (path.startsWith('/') || path.endsWith('/') || path.contains("//")) {
+            throw IllegalArgumentException("Invalid path")
+        }
+        return path.split('/').toMutableList().also { segments ->
+            if (segments.any { it.isEmpty() || it == ".." || it == "." || it.indexOf(0.toChar()) >= 0 }) {
                 throw IllegalArgumentException("Invalid path")
             }
         }
+    }
+
+    private fun requireDirectory(documentUri: Uri, path: String) {
+        if (context.contentResolver.getType(documentUri) != DocumentsContract.Document.MIME_TYPE_DIR) {
+            throw IllegalArgumentException("Path component is not a directory: $path")
+        }
+    }
+
+    private fun requireFile(documentUri: Uri, path: String) {
+        if (context.contentResolver.getType(documentUri) == DocumentsContract.Document.MIME_TYPE_DIR) {
+            throw IllegalArgumentException("Path is a directory, not a file: $path")
+        }
+    }
 
     private fun children(treeUri: Uri, parentUri: Uri): List<Triple<String, String, Uri>> {
         val queryUri = DocumentsContract.buildChildDocumentsUriUsingTree(
@@ -141,7 +158,9 @@ class RechnungFolderPlugin : Plugin() {
             treeUri,
             DocumentsContract.getTreeDocumentId(treeUri)
         )
-        for (segment in parts(path)) {
+        val segments = parts(path)
+        for ((index, segment) in segments.withIndex()) {
+            requireDirectory(current, path)
             var entry = children(treeUri, current).firstOrNull { it.first == segment }
             if (entry == null && create) {
                 val created = DocumentsContract.createDocument(
@@ -153,6 +172,7 @@ class RechnungFolderPlugin : Plugin() {
                 entry = Triple(segment, DocumentsContract.Document.MIME_TYPE_DIR, created)
             }
             current = entry?.third ?: throw java.io.FileNotFoundException(path)
+            if (index < segments.lastIndex) requireDirectory(current, path)
         }
         return current
     }
@@ -206,7 +226,9 @@ class RechnungFolderPlugin : Plugin() {
     @PluginMethod
     fun readFile(call: PluginCall) = run(call) { treeUri ->
         val path = call.getString("path") ?: throw IllegalArgumentException("path required")
+        if (parts(path).isEmpty()) throw IllegalArgumentException("File path required")
         val documentUri = resolve(treeUri, path)
+        requireFile(documentUri, path)
         val bytes = context.contentResolver.openInputStream(documentUri)?.use { it.readBytes() }
             ?: throw java.io.IOException("Unable to open file")
         JSObject()
@@ -231,6 +253,7 @@ class RechnungFolderPlugin : Plugin() {
             "png" -> "image/png"
             else -> "application/octet-stream"
         }
+        existing?.let { requireFile(it.third, path) }
         val documentUri = existing?.third ?: DocumentsContract.createDocument(
             context.contentResolver,
             parentUri,
