@@ -2,7 +2,7 @@ name: Build Rechnung Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "01" ]
+    branches: [ "01", "fix/**" ]
     paths:
       - 'www/**'
       - 'android-native/**'
