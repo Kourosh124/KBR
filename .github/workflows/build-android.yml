@@ -31,17 +31,133 @@ jobs:
 
       - name: Set App Icon
         run: |
-          sudo apt-get update && sudo apt-get install -y imagemagick
-          if [ -f "KBR/K-BR (2).ico" ]; then
-            convert "KBR/K-BR (2).ico" -resize 512x512 icon.png
+          ICON_FILE=$(find . -maxdepth 2 -name "icon.png" | head -n 1)
+          if [ -n "$ICON_FILE" ]; then
             for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
               mkdir -p android/app/src/main/res/$dir
-              cp icon.png android/app/src/main/res/$dir/ic_launcher.png
-              cp icon.png android/app/src/main/res/$dir/ic_launcher_round.png
+              cp "$ICON_FILE" android/app/src/main/res/$dir/ic_launcher.png
+              cp "$ICON_FILE" android/app/src/main/res/$dir/ic_launcher_round.png
             done
           fi
 
-      - name: Enable PDF Download and File Picker
+      - name: Inject Directory Picker Polyfill into HTML
+        run: |
+          INDEX_FILE=$(find . -maxdepth 2 -name "index.html" | head -n 1)
+          if [ -n "$INDEX_FILE" ]; then
+            cat << 'EOF' > polyfill.html
+          <script>
+          (function() {
+            if (!window.showDirectoryPicker && window.AndroidFS) {
+              window._fsCallbacks = {};
+              window._fsReqId = 1;
+              window._callAndroidFS = function(method, ...args) {
+                return new Promise((resolve, reject) => {
+                  const id = window._fsReqId++;
+                  window._fsCallbacks[id] = { resolve, reject };
+                  window.AndroidFS[method](id, ...args);
+                });
+              };
+              window._onAndroidFSResult = function(id, success, data) {
+                const cb = window._fsCallbacks[id];
+                if (!cb) return;
+                delete window._fsCallbacks[id];
+                if (success) cb.resolve(data);
+                else cb.reject(new DOMException(data || 'Operation aborted', 'AbortError'));
+              };
+
+              class AndroidFileHandle {
+                constructor(name) {
+                  this.kind = 'file';
+                  this.name = name;
+                }
+                async getFile() {
+                  const b64 = await window._callAndroidFS('readFile', this.name);
+                  const bin = atob(b64);
+                  const arr = new Uint8Array(bin.length);
+                  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                  return new File([arr], this.name);
+                }
+                async createWritable() {
+                  const chunks = [];
+                  const fileName = this.name;
+                  return {
+                    write: async (data) => {
+                      if (data instanceof Blob) {
+                        chunks.push(new Uint8Array(await data.arrayBuffer()));
+                      } else if (data instanceof ArrayBuffer) {
+                        chunks.push(new Uint8Array(data));
+                      } else if (ArrayBuffer.isView(data)) {
+                        chunks.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+                      } else if (typeof data === 'object' && data !== null && data.data !== undefined) {
+                        const d = data.data;
+                        if (d instanceof Blob) chunks.push(new Uint8Array(await d.arrayBuffer()));
+                        else chunks.push(new TextEncoder().encode(String(d)));
+                      } else {
+                        chunks.push(new TextEncoder().encode(String(data)));
+                      }
+                    },
+                    close: async () => {
+                      const blob = new Blob(chunks);
+                      const reader = new FileReader();
+                      const b64 = await new Promise((res) => {
+                        reader.onloadend = () => res(reader.result.split(',')[1]);
+                        reader.readAsDataURL(blob);
+                      });
+                      await window._callAndroidFS('writeFile', fileName, b64);
+                    }
+                  };
+                }
+              }
+
+              class AndroidDirectoryHandle {
+                constructor(name) {
+                  this.kind = 'directory';
+                  this.name = name || 'SelectedFolder';
+                }
+                async queryPermission() { return 'granted'; }
+                async requestPermission() { return 'granted'; }
+                async getFileHandle(name, options = {}) {
+                  if (!options.create) {
+                    const exists = await window._callAndroidFS('fileExists', name);
+                    if (!exists) throw new DOMException('File not found', 'NotFoundError');
+                  }
+                  return new AndroidFileHandle(name);
+                }
+                async getDirectoryHandle(name) {
+                  return new AndroidDirectoryHandle(name);
+                }
+                async removeEntry(name) {
+                  await window._callAndroidFS('deleteFile', name);
+                }
+                async *values() {
+                  const listJson = await window._callAndroidFS('listFiles');
+                  const names = JSON.parse(listJson || '[]');
+                  for (const name of names) {
+                    yield new AndroidFileHandle(name);
+                  }
+                }
+                async *entries() {
+                  for await (const handle of this.values()) {
+                    yield [handle.name, handle];
+                  }
+                }
+                [Symbol.asyncIterator]() {
+                  return this.entries();
+                }
+              }
+
+              window.showDirectoryPicker = async function() {
+                const folderName = await window._callAndroidFS('pickDirectory');
+                return new AndroidDirectoryHandle(folderName);
+              };
+            }
+          })();
+          </script>
+          EOF
+            sed -i '/<head>/r polyfill.html' "$INDEX_FILE"
+          fi
+
+      - name: Enable PDF Download and Directory Access in Android
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/<application/<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" \/>\n    <application/' $MANIFEST
@@ -52,8 +168,10 @@ jobs:
 
           import android.app.Activity;
           import android.content.Intent;
+          import android.database.Cursor;
           import android.net.Uri;
           import android.os.Bundle;
+          import android.provider.DocumentsContract;
           import android.util.Base64;
           import android.webkit.DownloadListener;
           import android.webkit.JavascriptInterface;
@@ -63,13 +181,19 @@ jobs:
           import android.webkit.WebView;
           import android.widget.Toast;
           import com.getcapacitor.BridgeActivity;
+          import java.io.ByteArrayOutputStream;
+          import java.io.InputStream;
           import java.io.OutputStream;
+          import org.json.JSONArray;
 
           public class MainActivity extends BridgeActivity {
               private ValueCallback<Uri[]> filePathCallback;
               private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
               private static final int CREATE_FILE_REQUEST_CODE = 1002;
+              private static final int PICK_DIR_REQUEST_CODE = 1003;
               private byte[] pendingFileBytes;
+              private int pendingDirReqId = -1;
+              private Uri selectedTreeUri = null;
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
@@ -78,6 +202,7 @@ jobs:
                   webView.getSettings().setAllowFileAccess(true);
                   webView.getSettings().setAllowContentAccess(true);
                   webView.addJavascriptInterface(new BlobDownloader(), "AndroidBlobDownloader");
+                  webView.addJavascriptInterface(new AndroidFSBridge(), "AndroidFS");
 
                   webView.setWebChromeClient(new WebChromeClient() {
                       @Override
@@ -101,76 +226,3 @@ jobs:
                       @Override
                       public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
                           if (url.startsWith("blob:") || url.startsWith("data:")) {
-                              String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
-                              String js = "javascript:(function() {" +
-                                      "fetch('" + url + "').then(r => r.blob()).then(b => {" +
-                                      "var reader = new FileReader();" +
-                                      "reader.onloadend = function() { AndroidBlobDownloader.saveWithPicker(reader.result, '" + fileName + "'); };" +
-                                      "reader.readAsDataURL(b);" +
-                                      "});" +
-                                      "})()";
-                              webView.loadUrl(js);
-                          }
-                      }
-                  });
-              }
-
-              @Override
-              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-                  super.onActivityResult(requestCode, resultCode, data);
-                  if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
-                      if (filePathCallback != null) {
-                          Uri[] results = null;
-                          if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
-                              results = new Uri[]{data.getData()};
-                          }
-                          filePathCallback.onReceiveValue(results);
-                          filePathCallback = null;
-                      }
-                  } else if (requestCode == CREATE_FILE_REQUEST_CODE && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
-                      try {
-                          OutputStream os = getContentResolver().openOutputStream(data.getData());
-                          if (os != null && pendingFileBytes != null) {
-                              os.write(pendingFileBytes);
-                              os.close();
-                              Toast.makeText(this, "فایل با موفقیت در مسیر انتخابی ذخیره شد", Toast.LENGTH_LONG).show();
-                          }
-                      } catch (Exception e) {
-                          Toast.makeText(this, "خطا در ذخیره فایل", Toast.LENGTH_SHORT).show();
-                      }
-                  }
-              }
-
-              public class BlobDownloader {
-                  @JavascriptInterface
-                  public void saveWithPicker(String base64Data, String fileName) {
-                      try {
-                          String pureBase64 = base64Data.substring(base64Data.indexOf(",") + 1);
-                          pendingFileBytes = Base64.decode(pureBase64, Base64.DEFAULT);
-                          runOnUiThread(() -> {
-                              Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                              intent.addCategory(Intent.CATEGORY_OPENABLE);
-                              intent.setType("*/*");
-                              intent.putExtra(Intent.EXTRA_TITLE, fileName);
-                              startActivityForResult(intent, CREATE_FILE_REQUEST_CODE);
-                          });
-                      } catch (Exception e) {
-                          runOnUiThread(() -> Toast.makeText(getApplicationContext(), "خطا در آماده‌سازی فایل", Toast.LENGTH_SHORT).show());
-                      }
-                  }
-              }
-          }
-          EOF
-
-      - name: Sync Capacitor & Build Debug APK
-        run: |
-          npx cap sync android
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v6
-        with:
-          name: KBR-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
